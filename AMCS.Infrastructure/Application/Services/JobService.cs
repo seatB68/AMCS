@@ -1,0 +1,76 @@
+using AMCS.Infrastructure.Application.DTOs;
+using AMCS.Infrastructure.Domain.Entities;
+using AMCS.Infrastructure.Domain.Repositories;
+using Microsoft.EntityFrameworkCore;
+
+namespace AMCS.Infrastructure.Application.Services;
+
+public sealed class JobService : IJobService
+{
+    private readonly IJobRepository _jobRepo;
+    private readonly ICustomerRepository _customerRepo;
+
+    public JobService(IJobRepository jobRepo, ICustomerRepository customerRepo)
+    {
+        _jobRepo = jobRepo;
+        _customerRepo = customerRepo;
+    }
+
+    public async Task<IReadOnlyList<JobDto>> GetAllAsync(int skip, int take, CancellationToken ct = default)
+    {
+        var jobs = await _jobRepo.GetAllAsync(skip, take, ct);
+        return jobs.Select(ToDto).ToList();
+    }
+
+    public async Task<JobDto?> GetByIdAsync(Guid id, CancellationToken ct = default)
+    {
+        var job = await _jobRepo.GetByIdAsync(id, ct);
+        return job is null ? null : ToDto(job);
+    }
+
+    public async Task<JobDto> CreateAsync(JobCreateDto dto, CancellationToken ct = default)
+    {
+        var customer = await _customerRepo.GetByIdAsync(dto.CustomerId, ct)
+            ?? throw new ArgumentException($"Customer '{dto.CustomerId}' not found.", nameof(dto.CustomerId));
+
+        var job = new Job
+        {
+            Id = Guid.NewGuid(),
+            StartDate = dto.StartDate,
+            DueDate = dto.DueDate,
+            Budget = dto.Budget,
+            Description = dto.Description,
+            CustomerId = dto.CustomerId
+        };
+        var created = await _jobRepo.CreateAsync(job, ct);
+        return ToDto(created);
+    }
+
+    public async Task<JobDto?> UpdateAsync(Guid id, JobUpdateDto dto, CancellationToken ct = default)
+    {
+        var existing = await _jobRepo.GetByIdAsync(id, ct);
+        if (existing is null) return null;
+
+        if (dto.StartDate.HasValue) existing.StartDate = dto.StartDate.Value;
+        if (dto.DueDate.HasValue) existing.DueDate = dto.DueDate.Value;
+        if (dto.Budget.HasValue) existing.Budget = dto.Budget.Value;
+        if (dto.Description is not null) existing.Description = dto.Description;
+
+        var updated = await _jobRepo.UpdateAsync(existing, ct);
+        return updated is null ? null : ToDto(updated);
+    }
+
+    public Task<bool> DeleteAsync(Guid id, CancellationToken ct = default) =>
+        _jobRepo.DeleteAsync(id, ct);
+
+    private static JobDto ToDto(Job j) => new(
+        j.Id,
+        j.StartDate,
+        j.DueDate,
+        j.Budget,
+        j.Description,
+        j.CustomerId,
+        j.Customer?.FirstName != null ? $"{j.Customer.FirstName} {j.Customer.LastName}" : null,
+        j.AcceptedOfferId
+    );
+}
