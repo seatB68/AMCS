@@ -108,6 +108,11 @@ This deletes the database, runs migrations, and seeds data. The process then exi
 
 ---
 
+## Todos
+- Outbox pattern with Queuing behind api for job posting, creating offers, and accepting offers to scale for Load leveling and horizontal scaling
+
+---
+
 ## Troubleshooting
 
 | Issue | Solution |
