@@ -1,3 +1,4 @@
+using System.Text.Json;
 using AMCS.Infrastructure.Application.DTOs;
 using AMCS.Infrastructure.Domain.Entities;
 using AMCS.Infrastructure.Domain.Repositories;
@@ -9,15 +10,18 @@ public sealed class JobOfferService : IJobOfferService
     private readonly IJobOfferRepository _offerRepo;
     private readonly IJobRepository _jobRepo;
     private readonly IContractorRepository _contractorRepo;
+    private readonly IOutboxStore _outboxStore;
 
     public JobOfferService(
         IJobOfferRepository offerRepo,
         IJobRepository jobRepo,
-        IContractorRepository contractorRepo)
+        IContractorRepository contractorRepo,
+        IOutboxStore outboxStore)
     {
         _offerRepo = offerRepo;
         _jobRepo = jobRepo;
         _contractorRepo = contractorRepo;
+        _outboxStore = outboxStore;
     }
 
     public async Task<JobOfferDto?> GetByIdAsync(Guid id, CancellationToken ct = default)
@@ -73,6 +77,24 @@ public sealed class JobOfferService : IJobOfferService
             throw new InvalidOperationException("Job not found or customer does not own this job.");
 
         job.AcceptedOfferId = offer.Id;
+
+        // Outbox pattern: write event in same transaction as domain change
+        var payload = JsonSerializer.Serialize(new
+        {
+            JobId = job.Id,
+            OfferId = offer.Id,
+            CustomerId = customerId,
+            ContractorId = offer.ContractorId,
+            AcceptedAt = DateTime.UtcNow
+        });
+        _outboxStore.Add(new OutboxMessage
+        {
+            Id = Guid.NewGuid(),
+            Type = "JobOfferAccepted",
+            Payload = payload,
+            CreatedAt = DateTime.UtcNow
+        });
+
         await _jobRepo.UpdateAsync(job, ct);
         return true;
     }

@@ -67,6 +67,7 @@ This deletes the database, runs migrations, and seeds data. The process then exi
 | **AMCS** | ASP.NET Core Web API (controllers, validation) |
 | **AMCS.Infrastructure** | EF Core, SQLite, repositories, services, caching |
 | **AMCS.UI** | Next.js 16 + React frontend |
+| **AMCS.Tests** | NUnit unit tests, API tests, Playwright E2E |
 
 ### API Endpoints
 
@@ -89,7 +90,15 @@ This deletes the database, runs migrations, and seeds data. The process then exi
 
 ### API (AMCS)
 
-- **appsettings.json**: `ConnectionStrings:Marketplace` (default: SQLite `marketplace.db`), `Urls` (default: `http://localhost:5202`)
+- **appsettings.json**:
+  - `ConnectionStrings:Marketplace` (default: SQLite `marketplace.db`)
+  - `ConnectionStrings:Redis` (optional; when empty, uses in-memory LRU cache)
+  - `ConnectionStrings:ServiceBus` (optional; Azure Service Bus connection string for outbox events)
+  - `ConnectionStrings:RabbitMQ` (optional; `amqp://...` when ServiceBus is not configured)
+  - `ServiceBus:QueueName` (default: `amcs-outbox-events`) — queue for outbox events (create in Azure Portal first)
+  - `Urls` (default: `http://localhost:5202`)
+  - `LruCache:CustomerCapacity` (default: 10,000) — LRU cache size for customers
+  - `LruCache:ContractorCapacity` (default: 5,000) — LRU cache size for contractors
 
 ### UI (AMCS.UI)
 
@@ -108,8 +117,29 @@ This deletes the database, runs migrations, and seeds data. The process then exi
 
 ---
 
-## Todos
-- Outbox pattern with Queuing behind api for job posting, creating offers, and accepting offers to scale for Load leveling and horizontal scaling
+## Tests
+
+### AMCS.Tests (NUnit)
+
+```bash
+# Stop the AMCS API first (it locks DLLs), then:
+dotnet test AMCS.Tests
+```
+
+| Test class | Description |
+|------------|-------------|
+| **JobOfferServiceTests** | Unit tests for `JobOfferService` – GetById, GetByJobId, Create, Update, Delete, AcceptOffer (13 tests, mocked repositories) |
+| **JobsApiTests** | API integration tests – GET /jobs, GET /jobs/{id} via `WebApplicationFactory`, uses `appsettings.Testing.json` and `test_marketplace.db` |
+| **HomePageE2ETests** | Playwright E2E (2 tests, `[Explicit]`). Requires AMCS.UI running. Run: `dotnet test AMCS.Tests --filter "FullyQualifiedName~E2E"` |
+
+### AMCS.UI (Playwright)
+
+```bash
+cd AMCS.UI
+npm run test
+```
+
+Runs 20 E2E tests against the Next.js UI with code coverage (monocart-reporter). Uses API mocks; no backend required.
 
 ---
 
@@ -119,4 +149,5 @@ This deletes the database, runs migrations, and seeds data. The process then exi
 |-------|----------|
 | "Cannot reach AMCS API" | Ensure the API is running on port 5202. Start with `dotnet run --project AMCS`. |
 | Re-seed fails (file locked) | Stop the running API process first, then run `dotnet run --project AMCS -- --reseed`. |
+| Tests fail to build (file locked) | Stop the running AMCS API process first. |
 | Wrong API URL | Set `NEXT_PUBLIC_API_URL` in `AMCS.UI/.env` to match your API base URL. |

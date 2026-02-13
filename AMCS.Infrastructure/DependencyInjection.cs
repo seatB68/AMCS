@@ -80,6 +80,36 @@ public static class DependencyInjection
 
         services.AddScoped<IJobRepository, JobRepository>();
         services.AddScoped<IJobOfferRepository, JobOfferRepository>();
+        services.AddScoped<IOutboxStore, OutboxStore>();
+
+        // Outbox queue publisher: Azure Service Bus > RabbitMQ > No-op
+        var azureServiceBusConnection = configuration.GetConnectionString("ServiceBus");
+        var queueName = configuration["ServiceBus:QueueName"] ?? "amcs-outbox-events";
+
+        if (!string.IsNullOrEmpty(azureServiceBusConnection))
+        {
+            services.AddSingleton<IOutboxQueuePublisher>(sp =>
+            {
+                var logger = sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<Messaging.AzureServiceBusOutboxPublisher>>();
+                return new Messaging.AzureServiceBusOutboxPublisher(azureServiceBusConnection, queueName, logger);
+            });
+        }
+        else
+        {
+            var rabbitMqConnection = configuration.GetConnectionString("RabbitMQ");
+            if (!string.IsNullOrEmpty(rabbitMqConnection))
+            {
+                services.AddSingleton<IOutboxQueuePublisher>(sp =>
+                {
+                    var logger = sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<Messaging.RabbitMqOutboxPublisher>>();
+                    return new Messaging.RabbitMqOutboxPublisher(rabbitMqConnection, logger);
+                });
+            }
+            else
+            {
+                services.AddSingleton<IOutboxQueuePublisher, Messaging.NoOpOutboxQueuePublisher>();
+            }
+        }
 
         // Application services (DDD use cases)
         services.AddScoped<IJobService, JobService>();

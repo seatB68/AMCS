@@ -1,4 +1,5 @@
 <Solution>
   <Project Path="AMCS.Infrastructure/AMCS.Infrastructure.csproj" />
   <Project Path="AMCS/AMCS.csproj" />
+  <Project Path="AMCS.Tests/AMCS.Tests.csproj" />
 </Solution>

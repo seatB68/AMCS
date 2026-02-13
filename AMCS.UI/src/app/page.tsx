@@ -758,14 +758,14 @@ function AcceptOfferTab({
       </p>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '1.5rem' }}>
         {jobsToShow.map((j) => (
-            <button
-              key={j.id}
-              className={selectedJob?.id === j.id ? 'active' : 'secondary'}
-              onClick={() => onSelectJob(j.id)}
-            >
-              {j.description.slice(0, 30)}…
-            </button>
-          ))}
+          <button
+            key={j.id}
+            className={selectedJob?.id === j.id ? 'active' : 'secondary'}
+            onClick={() => onSelectJob(j.id)}
+          >
+            {j.description.slice(0, 30)}…
+          </button>
+        ))}
       </div>
 
       {selectedJob && (
