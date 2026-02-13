@@ -1,7 +1,9 @@
+using System.Text.Json;
 using AMCS.Infrastructure.Application.DTOs;
 using AMCS.Infrastructure.Domain.Entities;
 using AMCS.Infrastructure.Domain.Repositories;
-using Microsoft.EntityFrameworkCore;
+using AMCS.Infrastructure.Messaging;
+using Microsoft.Extensions.Configuration;
 
 namespace AMCS.Infrastructure.Application.Services;
 
@@ -9,11 +11,15 @@ public sealed class JobService : IJobService
 {
     private readonly IJobRepository _jobRepo;
     private readonly ICustomerRepository _customerRepo;
+    private readonly IEventQueuePublisher _queuePublisher;
+    private readonly IConfiguration _configuration;
 
-    public JobService(IJobRepository jobRepo, ICustomerRepository customerRepo)
+    public JobService(IJobRepository jobRepo, ICustomerRepository customerRepo, IEventQueuePublisher queuePublisher, IConfiguration configuration)
     {
         _jobRepo = jobRepo;
         _customerRepo = customerRepo;
+        _queuePublisher = queuePublisher;
+        _configuration = configuration;
     }
 
     public async Task<IReadOnlyList<JobDto>> GetAllAsync(int skip, int take, CancellationToken ct = default)
@@ -28,14 +34,26 @@ public sealed class JobService : IJobService
         return job is null ? null : ToDto(job);
     }
 
-    public async Task<JobDto> CreateAsync(JobCreateDto dto, CancellationToken ct = default)
+    public async Task<CreateJobResult> CreateAsync(JobCreateDto dto, CancellationToken ct = default)
     {
         var customer = await _customerRepo.GetByIdAsync(dto.CustomerId, ct)
             ?? throw new ArgumentException($"Customer '{dto.CustomerId}' not found.", nameof(dto.CustomerId));
 
+        var jobId = Guid.NewGuid();
+        var cmd = new JobCreateCommand(jobId, dto.CustomerId, dto.Description, dto.Budget, dto.StartDate, dto.DueDate);
+        var payload = JsonSerializer.Serialize(cmd);
+
+        var useQueue = !string.IsNullOrEmpty(_configuration.GetConnectionString("Storage"));
+
+        if (useQueue)
+        {
+            await _queuePublisher.PublishAsync(new QueueEvent(Guid.NewGuid(), "JobCreateCommand", payload, DateTime.UtcNow), ct);
+            return new CreateJobResult(null, jobId, IsQueued: true);
+        }
+
         var job = new Job
         {
-            Id = Guid.NewGuid(),
+            Id = jobId,
             StartDate = dto.StartDate,
             DueDate = dto.DueDate,
             Budget = dto.Budget,
@@ -43,7 +61,7 @@ public sealed class JobService : IJobService
             CustomerId = dto.CustomerId
         };
         var created = await _jobRepo.CreateAsync(job, ct);
-        return ToDto(created);
+        return new CreateJobResult(ToDto(created), created.Id, IsQueued: false);
     }
 
     public async Task<JobDto?> UpdateAsync(Guid id, JobUpdateDto dto, CancellationToken ct = default)

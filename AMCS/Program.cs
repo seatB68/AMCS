@@ -7,7 +7,6 @@ using Microsoft.EntityFrameworkCore;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddInfrastructure(builder.Configuration);
-builder.Services.AddHostedService<AMCS.Infrastructure.Data.OutboxProcessor>();
 
 builder.Services.AddControllers();
 builder.Services.AddFluentValidationAutoValidation();

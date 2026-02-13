@@ -86,7 +86,8 @@ export const api = {
       body: JSON.stringify(data),
     });
     if (!res.ok) throw new Error(await res.text());
-    return res.json() as Promise<JobDto>;
+    // 201 = created, 202 = queued (consumer will persist)
+    return res.json() as Promise<JobDto | { jobId: string; message: string }>;
   },
 
   async getJobOffers(jobId: string) {
@@ -102,7 +103,7 @@ export const api = {
       body: JSON.stringify(data),
     });
     if (!res.ok) throw new Error(await res.text());
-    return res.json() as Promise<JobOfferDto>;
+    return res.json() as Promise<JobOfferDto | { offerId: string; message: string }>;
   },
 
   async acceptOffer(offerId: string, customerId: string) {

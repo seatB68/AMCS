@@ -45,6 +45,15 @@ public sealed class JobRepository : IJobRepository
         return existing;
     }
 
+    public async Task<bool> SetAcceptedOfferAsync(Guid jobId, Guid offerId, CancellationToken ct = default)
+    {
+        var job = await _db.Jobs.FindAsync([jobId], ct);
+        if (job is null) return false;
+        job.AcceptedOfferId = offerId;
+        await _db.SaveChangesAsync(ct);
+        return true;
+    }
+
     public async Task<bool> DeleteAsync(Guid id, CancellationToken ct = default)
     {
         var job = await _db.Jobs.FindAsync([id], ct);

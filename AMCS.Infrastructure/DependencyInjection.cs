@@ -80,34 +80,48 @@ public static class DependencyInjection
 
         services.AddScoped<IJobRepository, JobRepository>();
         services.AddScoped<IJobOfferRepository, JobOfferRepository>();
-        services.AddScoped<IOutboxStore, OutboxStore>();
 
-        // Outbox queue publisher: Azure Service Bus > RabbitMQ > No-op
+        // Event queue publisher: Azure Service Bus > Azure Storage Queue (Azurite) > RabbitMQ > No-op
         var azureServiceBusConnection = configuration.GetConnectionString("ServiceBus");
-        var queueName = configuration["ServiceBus:QueueName"] ?? "amcs-outbox-events";
+        var azureStorageConnection = configuration.GetConnectionString("Storage");
+        var queueName = configuration["ServiceBus:QueueName"] ?? configuration["Storage:QueueName"] ?? "amcs-job-offers";
 
         if (!string.IsNullOrEmpty(azureServiceBusConnection))
         {
-            services.AddSingleton<IOutboxQueuePublisher>(sp =>
+            services.AddSingleton<IEventQueuePublisher>(sp =>
             {
-                var logger = sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<Messaging.AzureServiceBusOutboxPublisher>>();
-                return new Messaging.AzureServiceBusOutboxPublisher(azureServiceBusConnection, queueName, logger);
+                var logger = sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<Messaging.AzureServiceBusPublisher>>();
+                return new Messaging.AzureServiceBusPublisher(azureServiceBusConnection, queueName, logger);
             });
+        }
+        else if (!string.IsNullOrEmpty(azureStorageConnection))
+        {
+            services.AddSingleton<IEventQueuePublisher>(sp =>
+            {
+                var logger = sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<Messaging.AzureStorageQueuePublisher>>();
+                return new Messaging.AzureStorageQueuePublisher(azureStorageConnection, queueName, logger);
+            });
+            services.AddHostedService(sp =>
+                new Messaging.QueueConsumerHostedService(
+                    sp.GetRequiredService<IServiceScopeFactory>(),
+                    sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<Messaging.QueueConsumerHostedService>>(),
+                    azureStorageConnection,
+                    queueName));
         }
         else
         {
             var rabbitMqConnection = configuration.GetConnectionString("RabbitMQ");
             if (!string.IsNullOrEmpty(rabbitMqConnection))
             {
-                services.AddSingleton<IOutboxQueuePublisher>(sp =>
+                services.AddSingleton<IEventQueuePublisher>(sp =>
                 {
-                    var logger = sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<Messaging.RabbitMqOutboxPublisher>>();
-                    return new Messaging.RabbitMqOutboxPublisher(rabbitMqConnection, logger);
+                    var logger = sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<Messaging.RabbitMqPublisher>>();
+                    return new Messaging.RabbitMqPublisher(rabbitMqConnection, logger);
                 });
             }
             else
             {
-                services.AddSingleton<IOutboxQueuePublisher, Messaging.NoOpOutboxQueuePublisher>();
+                services.AddSingleton<IEventQueuePublisher, Messaging.NoOpQueuePublisher>();
             }
         }
 

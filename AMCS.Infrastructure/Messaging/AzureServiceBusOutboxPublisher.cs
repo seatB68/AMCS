@@ -1,43 +1,42 @@
 using System.Text;
-using AMCS.Infrastructure.Domain.Entities;
 using AMCS.Infrastructure.Domain.Repositories;
 using Azure.Messaging.ServiceBus;
 using Microsoft.Extensions.Logging;
 
 namespace AMCS.Infrastructure.Messaging;
 
-public sealed class AzureServiceBusOutboxPublisher : IOutboxQueuePublisher, IAsyncDisposable
+public sealed class AzureServiceBusPublisher : IEventQueuePublisher, IAsyncDisposable
 {
     private readonly string _connectionString;
     private readonly string _queueName;
-    private readonly ILogger<AzureServiceBusOutboxPublisher> _logger;
+    private readonly ILogger<AzureServiceBusPublisher> _logger;
     private ServiceBusClient? _client;
     private ServiceBusSender? _sender;
 
-    public AzureServiceBusOutboxPublisher(
+    public AzureServiceBusPublisher(
         string connectionString,
         string queueName,
-        ILogger<AzureServiceBusOutboxPublisher> logger)
+        ILogger<AzureServiceBusPublisher> logger)
     {
         _connectionString = connectionString;
         _queueName = queueName;
         _logger = logger;
     }
 
-    public async Task PublishAsync(OutboxMessage message, CancellationToken ct = default)
+    public async Task PublishAsync(QueueEvent evt, CancellationToken ct = default)
     {
         _client ??= new ServiceBusClient(_connectionString);
         _sender ??= _client.CreateSender(_queueName);
 
-        var serviceBusMessage = new ServiceBusMessage(Encoding.UTF8.GetBytes(message.Payload))
+        var serviceBusMessage = new ServiceBusMessage(Encoding.UTF8.GetBytes(evt.Payload))
         {
-            MessageId = message.Id.ToString(),
+            MessageId = evt.Id.ToString(),
             ContentType = "application/json",
-            Subject = message.Type
+            Subject = evt.Type
         };
 
         await _sender.SendMessageAsync(serviceBusMessage, ct);
-        _logger.LogInformation("Published {Type} {Id} to Azure Service Bus queue", message.Type, message.Id);
+        _logger.LogInformation("Published {Type} {Id} to Azure Service Bus queue", evt.Type, evt.Id);
     }
 
     public async ValueTask DisposeAsync()

@@ -2,6 +2,8 @@ using AMCS.Infrastructure.Application.DTOs;
 using AMCS.Infrastructure.Application.Services;
 using AMCS.Infrastructure.Domain.Entities;
 using AMCS.Infrastructure.Domain.Repositories;
+using AMCS.Infrastructure.Messaging;
+using Microsoft.Extensions.Configuration;
 using Moq;
 using NUnit.Framework;
 
@@ -14,7 +16,8 @@ public sealed class JobOfferServiceTests
     private Mock<IJobOfferRepository> _offerRepoMock = null!;
     private Mock<IJobRepository> _jobRepoMock = null!;
     private Mock<IContractorRepository> _contractorRepoMock = null!;
-    private Mock<IOutboxStore> _outboxStoreMock = null!;
+    private Mock<IEventQueuePublisher> _queuePublisherMock = null!;
+    private IConfiguration _configuration = null!;
     private JobOfferService _sut = null!;
 
     private static readonly Guid JobId = Guid.Parse("11111111-1111-1111-1111-111111111111");
@@ -28,12 +31,15 @@ public sealed class JobOfferServiceTests
         _offerRepoMock = new Mock<IJobOfferRepository>();
         _jobRepoMock = new Mock<IJobRepository>();
         _contractorRepoMock = new Mock<IContractorRepository>();
-        _outboxStoreMock = new Mock<IOutboxStore>();
+        _queuePublisherMock = new Mock<IEventQueuePublisher>();
+        _queuePublisherMock.Setup(x => x.PublishAsync(It.IsAny<QueueEvent>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        _configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:Storage"] = "" }).Build();
         _sut = new JobOfferService(
             _offerRepoMock.Object,
             _jobRepoMock.Object,
             _contractorRepoMock.Object,
-            _outboxStoreMock.Object);
+            _queuePublisherMock.Object,
+            _configuration);
     }
 
     [Test]
@@ -88,9 +94,11 @@ public sealed class JobOfferServiceTests
 
         var result = await _sut.CreateAsync(dto);
 
-        Assert.That(result.Price, Is.EqualTo(150m));
-        Assert.That(result.JobId, Is.EqualTo(JobId));
-        Assert.That(result.ContractorId, Is.EqualTo(ContractorId));
+        Assert.That(result.Offer, Is.Not.Null);
+        Assert.That(result.Offer!.Price, Is.EqualTo(150m));
+        Assert.That(result.Offer.JobId, Is.EqualTo(JobId));
+        Assert.That(result.Offer.ContractorId, Is.EqualTo(ContractorId));
+        Assert.That(result.IsQueued, Is.False);
         _offerRepoMock.Verify(x => x.CreateAsync(It.IsAny<JobOffer>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -151,20 +159,20 @@ public sealed class JobOfferServiceTests
     }
 
     [Test]
-    public async Task AcceptOfferAsync_WhenValid_UpdatesJobAndReturnsTrue()
+    public async Task AcceptOfferAsync_WhenValid_UpdatesJobAndReturnsSuccess()
     {
         var offer = new JobOffer { Id = OfferId, JobId = JobId, ContractorId = ContractorId, Price = 100m, CreatedAt = DateTime.UtcNow };
         var job = new Job { Id = JobId, CustomerId = CustomerId, Description = "Test", AcceptedOfferId = null };
 
         _offerRepoMock.Setup(x => x.GetByIdAsync(OfferId, It.IsAny<CancellationToken>())).ReturnsAsync(offer);
         _jobRepoMock.Setup(x => x.GetByIdAsync(JobId, It.IsAny<CancellationToken>())).ReturnsAsync(job);
-        _jobRepoMock.Setup(x => x.UpdateAsync(It.IsAny<Job>(), It.IsAny<CancellationToken>())).ReturnsAsync((Job j, CancellationToken _) => j);
+        _jobRepoMock.Setup(x => x.SetAcceptedOfferAsync(JobId, OfferId, It.IsAny<CancellationToken>())).ReturnsAsync(true);
 
         var result = await _sut.AcceptOfferAsync(OfferId, CustomerId);
 
-        Assert.That(result, Is.True);
-        _outboxStoreMock.Verify(x => x.Add(It.Is<OutboxMessage>(m => m.Type == "JobOfferAccepted")), Times.Once);
-        _jobRepoMock.Verify(x => x.UpdateAsync(It.Is<Job>(j => j.AcceptedOfferId == OfferId), It.IsAny<CancellationToken>()), Times.Once);
+        Assert.That(result.Success, Is.True);
+        Assert.That(result.IsQueued, Is.False);
+        _jobRepoMock.Verify(x => x.SetAcceptedOfferAsync(JobId, OfferId, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Test]
@@ -191,12 +199,12 @@ public sealed class JobOfferServiceTests
     }
 
     [Test]
-    public async Task AcceptOfferAsync_WhenOfferNotFound_ReturnsFalse()
+    public async Task AcceptOfferAsync_WhenOfferNotFound_ReturnsNotSuccess()
     {
         _offerRepoMock.Setup(x => x.GetByIdAsync(OfferId, It.IsAny<CancellationToken>())).ReturnsAsync((JobOffer?)null);
 
         var result = await _sut.AcceptOfferAsync(OfferId, CustomerId);
 
-        Assert.That(result, Is.False);
+        Assert.That(result.Success, Is.False);
     }
 }

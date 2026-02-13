@@ -35,13 +35,16 @@ public sealed class JobsController : ControllerBase
 
     [HttpPost]
     [ProducesResponseType(typeof(JobDto), StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status202Accepted)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<JobDto>> Create([FromBody] JobCreateDto dto, CancellationToken ct = default)
     {
         try
         {
-            var job = await _service.CreateAsync(dto, ct);
-            return CreatedAtAction(nameof(GetById), new { id = job.Id }, job);
+            var result = await _service.CreateAsync(dto, ct);
+            if (result.IsQueued)
+                return AcceptedAtAction(nameof(GetById), new { id = result.Id }, new { jobId = result.Id, message = "Job creation queued. Poll GET /jobs/{id} for status." });
+            return CreatedAtAction(nameof(GetById), new { id = result.Id }, result.Job);
         }
         catch (ArgumentException ex)
         {

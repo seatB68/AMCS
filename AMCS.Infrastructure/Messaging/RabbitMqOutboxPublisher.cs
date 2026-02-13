@@ -1,42 +1,41 @@
 using System.Text;
-using AMCS.Infrastructure.Domain.Entities;
 using AMCS.Infrastructure.Domain.Repositories;
 using Microsoft.Extensions.Logging;
 using RabbitMQ.Client;
 
 namespace AMCS.Infrastructure.Messaging;
 
-public sealed class RabbitMqOutboxPublisher : IOutboxQueuePublisher, IDisposable
+public sealed class RabbitMqPublisher : IEventQueuePublisher, IDisposable
 {
     private readonly string _connectionString;
-    private readonly ILogger<RabbitMqOutboxPublisher> _logger;
+    private readonly ILogger<RabbitMqPublisher> _logger;
     private IConnection? _connection;
     private IModel? _channel;
     private readonly object _lock = new();
     private const string ExchangeName = "amcs.outbox";
     private const string QueueName = "amcs.outbox.events";
 
-    public RabbitMqOutboxPublisher(string connectionString, ILogger<RabbitMqOutboxPublisher> logger)
+    public RabbitMqPublisher(string connectionString, ILogger<RabbitMqPublisher> logger)
     {
         _connectionString = connectionString;
         _logger = logger;
     }
 
-    public async Task PublishAsync(OutboxMessage message, CancellationToken ct = default)
+    public async Task PublishAsync(QueueEvent evt, CancellationToken ct = default)
     {
         await Task.Run(() =>
         {
             EnsureConnected();
             if (_channel is null) return;
 
-            var body = Encoding.UTF8.GetBytes(message.Payload);
+            var body = Encoding.UTF8.GetBytes(evt.Payload);
             var props = _channel.CreateBasicProperties();
             props.Persistent = true;
             props.ContentType = "application/json";
-            props.MessageId = message.Id.ToString();
+            props.MessageId = evt.Id.ToString();
 
-            _channel.BasicPublish(ExchangeName, message.Type, props, body);
-            _logger.LogInformation("Published {Type} {Id} to queue", message.Type, message.Id);
+            _channel.BasicPublish(ExchangeName, evt.Type, props, body);
+            _logger.LogInformation("Published {Type} {Id} to queue", evt.Type, evt.Id);
         }, ct);
     }
 

@@ -12,7 +12,6 @@ public sealed class MarketplaceDbContext : DbContext
     public DbSet<Contractor> Contractors => Set<Contractor>();
     public DbSet<Job> Jobs => Set<Job>();
     public DbSet<JobOffer> JobOffers => Set<JobOffer>();
-    public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -46,15 +45,6 @@ public sealed class MarketplaceDbContext : DbContext
             e.HasKey(o => o.Id);
             e.HasOne(o => o.Job).WithMany(j => j.JobOffers).HasForeignKey(o => o.JobId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(o => o.Contractor).WithMany(c => c.JobOffers).HasForeignKey(o => o.ContractorId).OnDelete(DeleteBehavior.Restrict);
-        });
-
-        modelBuilder.Entity<OutboxMessage>(e =>
-        {
-            e.HasKey(o => o.Id);
-            e.Property(o => o.Type).HasMaxLength(200);
-            e.Property(o => o.Payload).HasMaxLength(8000);
-            e.Property(o => o.Error).HasMaxLength(2000);
-            e.HasIndex(o => o.CreatedAt);
         });
     }
 }

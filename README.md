@@ -94,8 +94,10 @@ This deletes the database, runs migrations, and seeds data. The process then exi
   - `ConnectionStrings:Marketplace` (default: SQLite `marketplace.db`)
   - `ConnectionStrings:Redis` (optional; when empty, uses in-memory LRU cache)
   - `ConnectionStrings:ServiceBus` (optional; Azure Service Bus connection string for outbox events)
-  - `ConnectionStrings:RabbitMQ` (optional; `amqp://...` when ServiceBus is not configured)
+  - `ConnectionStrings:Storage` (optional; Azure Storage connection string — use `UseDevelopmentStorage=true` with [Azurite](#local-queue-azurite) to replicate production queue behavior locally)
+  - `ConnectionStrings:RabbitMQ` (optional; `amqp://...` when ServiceBus/Storage not configured)
   - `ServiceBus:QueueName` (default: `amcs-outbox-events`) — queue for outbox events (create in Azure Portal first)
+  - `Storage:QueueName` (default: `amcs-job-offers`) — Azure Storage Queue for JobOffer / Accept JobOffer events
   - `Urls` (default: `http://localhost:5202`)
   - `LruCache:CustomerCapacity` (default: 10,000) — LRU cache size for customers
   - `LruCache:ContractorCapacity` (default: 5,000) — LRU cache size for contractors
@@ -103,6 +105,28 @@ This deletes the database, runs migrations, and seeds data. The process then exi
 ### UI (AMCS.UI)
 
 - **.env**: `NEXT_PUBLIC_API_URL=http://localhost:5202` — API base URL for the frontend (CORS must allow the UI origin)
+
+---
+
+## Local Queue (Azurite)
+
+To replicate production queue behavior locally for **posting jobs**, **job offers**, and **accepting offers**:
+
+1. **Start Azurite** (required — the API will fail to publish if Azurite isn't running):
+
+   ```bash
+   docker compose up -d
+   ```
+
+2. **Run the API** (default config uses `UseDevelopmentStorage=true` → Azurite):
+
+   ```bash
+   dotnet run --project AMCS
+   ```
+
+3. Post a job or create/accept an offer — commands are **queued** (API returns 202). A background consumer reads the queue and **persists** to the DB. Poll GET `/jobs/{id}` or refresh the list until the entity appears (typically within a few seconds).
+
+**Verify messages**: Use [Azure Storage Explorer](https://azure.microsoft.com/products/storage/storage-explorer/) and connect to Azurite (DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://127.0.0.1:10000/devstoreaccount1;QueueEndpoint=http://127.0.0.1:10001/devstoreaccount1). Queue: `amcs-job-offers`.
 
 ---
 

@@ -369,3 +369,9 @@ FodyWeavers.xsd
 .next/
 AMCS.UI/playwright/
 AMCS.UI/coverage/
+__azurite_db_table__.json
+__azurite_db_queue_extent__.json
+__azurite_db_queue__.json
+__azurite_db_blob_extent__.json
+__azurite_db_blob__.json
+__queuestorage__/31f8b21a-b1cd-4a4c-906a-54a9c6a73f7a

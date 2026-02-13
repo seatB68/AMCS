@@ -31,13 +31,16 @@ public sealed class JobOffersController : ControllerBase
 
     [HttpPost]
     [ProducesResponseType(typeof(JobOfferDto), StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status202Accepted)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<JobOfferDto>> Create([FromBody] JobOfferCreateDto dto, CancellationToken ct = default)
     {
         try
         {
-            var offer = await _service.CreateAsync(dto, ct);
-            return CreatedAtAction(nameof(GetById), new { id = offer.Id }, offer);
+            var result = await _service.CreateAsync(dto, ct);
+            if (result.IsQueued)
+                return AcceptedAtAction(nameof(GetById), new { id = result.Id }, new { offerId = result.Id, message = "Offer creation queued. Poll GET /joboffers/{id} for status." });
+            return CreatedAtAction(nameof(GetById), new { id = result.Id }, result.Offer);
         }
         catch (ArgumentException ex)
         {
@@ -72,6 +75,7 @@ public sealed class JobOffersController : ControllerBase
     /// </summary>
     [HttpPost("accept")]
     [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status202Accepted)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> AcceptOffer([FromBody] AcceptOfferRequest request, CancellationToken ct = default)
@@ -79,7 +83,10 @@ public sealed class JobOffersController : ControllerBase
         if (request.CustomerId == default)
             return BadRequest(new { error = "CustomerId is required." });
 
-        var accepted = await _service.AcceptOfferAsync(request.OfferId, request.CustomerId, ct);
-        return accepted ? Ok(new { message = "Offer accepted." }) : NotFound();
+        var result = await _service.AcceptOfferAsync(request.OfferId, request.CustomerId, ct);
+        if (!result.Success) return NotFound();
+        return result.IsQueued
+            ? Accepted(new { message = "Offer acceptance queued." })
+            : Ok(new { message = "Offer accepted." });
     }
 }
